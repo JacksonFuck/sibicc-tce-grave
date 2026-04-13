@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#1e3a8a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>SIBICC TCE Grave</title>
+    
+    <!-- Link para o manifest dinâmico -->
+    <link id="manifest-link" rel="manifest" href="">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; 
+            background-color: #f8fafc; 
+            -webkit-tap-highlight-color: transparent;
+        }
+        
+        /* Oculta barra de rolagem mas mantém funcionalidade */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .tab-active { 
+            border-bottom: 3px solid #2563eb; 
+            color: #1d4ed8; 
+            font-weight: 700; 
+            background-color: #eff6ff;
+        }
+        .tab-inactive { 
+            color: #64748b; 
+            font-weight: 500;
+        }
+        
+        /* Ajuste de área de toque para mobile (Mínimo 44px) */
+        .touch-target {
+            min-height: 44px;
+            min-width: 44px;
+        }
+
+        /* Animação suave para transições */
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="antialiased text-slate-900">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- DADOS DO PROTOCOLO SIBICC ---
+        const protocolo = {
+            principios: [
+                "Use o menor nível possível.",
+                "Não há ordem fixa no mesmo nível.",
+                "Não use tudo antes de progredir.",
+                "Pule níveis se for vantajoso."
+            ],
+            niveis: {
+                0: {
+                    title: "Nível 0: Básicos",
+                    color: "bg-blue-100 border-blue-500",
+                    items: [
+                        "Internação na UTI.",
+                        "Intubação orotraqueal e VM.",
+                        "Avaliação neurológica e pupilar seriada.",
+                        "Elevação da cabeceira 30-45°.",
+                        "Analgesia (para dor, não para PIC).",
+                        "Sedação (evitar assincronia).",
+                        "Controle de temperatura (tratar > 38°C).",
+                        "Antiepilépticos por 1 semana (profilaxia).",
+                        "Manter PPC inicialmente ≥ 60 mmHg.",
+                        "Manter Hb > 7 g/dL.",
+                        "Evitar hiponatremia.",
+                        "Otimizar retorno venoso cefálico.",
+                        "Acesso venoso central e arterial contínuo.",
+                        "Manter SpO2 ≥ 94%.",
+                        "Monitoramento ETCO2."
+                    ],
+                    critica: "Você assumiu que a leitura da PIC é exata. O transdutor está nivelado? A curva está amortecida? Não trate o monitor, trate o paciente."
+                },
+                1: {
+                    title: "Nível 1: Iniciais",
+                    color: "bg-green-100 border-green-500",
+                    items: [
+                        "Manter PPC em 60-70 mmHg.",
+                        "Aumentar analgesia para reduzir PIC.",
+                        "Aumentar sedação para reduzir PIC.",
+                        "Manter PCO2 normal baixo (35-38 mmHg).",
+                        "Manitol em bolus (0.25 - 1.0 g/kg).",
+                        "Salina hipertônica em bolus.",
+                        "Drenagem de LCR (se DVE in situ).",
+                        "Considerar DVE se usar cateter parenquimatoso.",
+                        "Considerar EEG contínuo.",
+                        "Considerar nova TC de crânio."
+                    ],
+                    critica: "Bolus de osmoterapia mascaram a expansão de hematomas. Antes do próximo bolus: o paciente precisa de uma tomografia agora?"
+                },
+                2: {
+                    title: "Nível 2: Avançadas",
+                    color: "bg-yellow-100 border-yellow-500",
+                    items: [
+                        "Hipocapnia moderada (PCO2 32-35 mmHg).",
+                        "Bloqueio neuromuscular (com dose teste).",
+                        "Prova da PAM (avaliar autorregulação).",
+                        "Se autorregulação OK: aumentar PPC com vasopressor para baixar PIC.",
+                        "Considerar transferência para centro especializado."
+                    ],
+                    critica: "Hipocapnia causa isquemia severa. Você está trocando hipertensão intracraniana por infarto cerebral? Garanta oxigenação adequada antes de baixar o PCO2."
+                },
+                3: {
+                    title: "Nível 3: Resgate",
+                    color: "bg-orange-100 border-orange-500",
+                    items: [
+                        "Coma barbitúrico (titulado para controle da PIC).",
+                        "Craniectomia descompressiva secundária.",
+                        "Hipotermia leve (35-36°C) com resfriamento ativo."
+                    ],
+                    critica: "Coma barbitúrico causa hipotensão grave. Hipotensão gera isquemia. O suporte hemodinâmico está preparado antes do bólus do sedativo?"
+                }
+            },
+            nao_recomendado: [
+                "Esteroides rotineiros.",
+                "Hipotermia rotineira < 35°C.",
+                "Propofol dose alta para supressão 'burst'.",
+                "PCO2 sistemático < 30 mmHg.",
+                "PPC sistemática > 90 mmHg.",
+                "Manitol em infusão contínua."
+            ]
+        };
+
+        // --- ÍCONES SVG ---
+        const CheckIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+        );
+        const AlertIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-7 w-7 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+        );
+        const BrainIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+        );
+        const InstallIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+        );
+
+        // --- COMPONENTE PRINCIPAL ---
+        function App() {
+            const [activeTab, setActiveTab] = useState('nivel0');
+            const [checklist, setChecklist] = useState({});
+            const [deferredPrompt, setDeferredPrompt] = useState(null);
+            const navRef = useRef(null);
+
+            // Gerenciar PWA Install Prompt
+            useEffect(() => {
+                const handleBeforeInstallPrompt = (e) => {
+                    e.preventDefault();
+                    setDeferredPrompt(e);
+                };
+                window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+                return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+            }, []);
+
+            const handleInstallClick = async () => {
+                if (deferredPrompt) {
+                    deferredPrompt.prompt();
+                    const { outcome } = await deferredPrompt.userChoice;
+                    if (outcome === 'accepted') {
+                        setDeferredPrompt(null);
+                    }
+                }
+            };
+
+            const toggleCheck = (id) => {
+                setChecklist(prev => ({ ...prev, [id]: !prev[id] }));
+            };
+
+            const scrollToTab = (tabId) => {
+                setActiveTab(tabId);
+                // Centraliza a aba clicada na tela de dispositivos móveis
+                const btn = document.getElementById(`btn-${tabId}`);
+                if (btn && navRef.current) {
+                    const scrollLeft = btn.offsetLeft - (navRef.current.offsetWidth / 2) + (btn.offsetWidth / 2);
+                    navRef.current.scrollTo({ left: scrollLeft, behavior: 'smooth' });
+                }
+            };
+
+            const renderNav = () => (
+                <div className="sticky top-0 z-50 bg-white shadow-md">
+                    <div ref={navRef} className="flex overflow-x-auto no-scrollbar scroll-smooth">
+                        {[0, 1, 2, 3].map(nivel => (
+                            <button
+                                key={`nav-n${nivel}`}
+                                id={`btn-nivel${nivel}`}
+                                onClick={() => scrollToTab(`nivel${nivel}`)}
+                                className={`flex-shrink-0 px-5 py-4 touch-target text-sm transition-colors ${activeTab === `nivel${nivel}` ? 'tab-active' : 'tab-inactive'}`}
+                            >
+                                Nível {nivel}
+                            </button>
+                        ))}
+                        <button
+                            id="btn-pam"
+                            onClick={() => scrollToTab('pam')}
+                            className={`flex-shrink-0 px-5 py-4 touch-target text-sm transition-colors ${activeTab === 'pam' ? 'tab-active' : 'tab-inactive'}`}
+                        >
+                            Prova da PAM
+                        </button>
+                        <button
+                            id="btn-piora"
+                            onClick={() => scrollToTab('piora')}
+                            className={`flex-shrink-0 px-5 py-4 touch-target text-sm font-bold transition-colors ${activeTab === 'piora' ? 'text-red-700 border-b-4 border-red-600 bg-red-50' : 'text-red-500'}`}
+                        >
+                            Piora Crítica
+                        </button>
+                        <button
+                            id="btn-evitar"
+                            onClick={() => scrollToTab('evitar')}
+                            className={`flex-shrink-0 px-5 py-4 touch-target text-sm transition-colors ${activeTab === 'evitar' ? 'tab-active' : 'tab-inactive'}`}
+                        >
+                            Evitar
+                        </button>
+                    </div>
+                </div>
+            );
+
+            const renderLevel = (nivelId) => {
+                const data = protocolo.niveis[nivelId];
+                return (
+                    <div className="p-4 md:p-6 fade-in pb-24">
+                        <div className={`border-l-4 ${data.color} pl-3 md:pl-4 mb-4 md:mb-6`}>
+                            <h2 className="text-xl md:text-2xl font-bold text-slate-800">{data.title}</h2>
+                        </div>
+                        
+                        <div className="mb-6 space-y-3">
+                            {data.items.map((item, idx) => {
+                                const itemId = `n${nivelId}-${idx}`;
+                                const isChecked = checklist[itemId] || false;
+                                return (
+                                    <div 
+                                        key={itemId} 
+                                        onClick={() => toggleCheck(itemId)}
+                                        className={`flex items-center touch-target p-3 md:p-4 rounded-xl shadow-sm border cursor-pointer transition-all active:scale-95 ${isChecked ? 'bg-green-50 border-green-200' : 'bg-white border-slate-200'}`}
+                                    >
+                                        <div className="flex-shrink-0">
+                                            {isChecked ? <CheckIcon /> : <div className="w-6 h-6 border-2 border-slate-300 rounded-md" />}
+                                        </div>
+                                        <span className={`ml-4 text-[15px] md:text-base leading-snug ${isChecked ? 'line-through text-slate-400' : 'text-slate-700'}`}>{item}</span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <div className="bg-slate-800 text-slate-100 p-4 rounded-xl shadow-md">
+                            <div className="flex items-center mb-2">
+                                <BrainIcon />
+                                <h3 className="ml-2 font-bold text-sm tracking-wide text-blue-300 uppercase">Reflexão Crítica</h3>
+                            </div>
+                            <p className="text-[15px] leading-relaxed text-slate-200">{data.critica}</p>
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderPAMTest = () => (
+                <div className="p-4 md:p-6 fade-in pb-24">
+                    <h2 className="text-xl md:text-2xl font-bold text-slate-800 mb-2">Prova da PAM</h2>
+                    <p className="text-slate-600 text-sm md:text-base mb-6">Teste de autorregulação vascular cerebral.</p>
+                    
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 md:p-5 mb-6">
+                        <h3 className="font-bold text-blue-800 mb-3 text-sm uppercase tracking-wide">Execução</h3>
+                        <ol className="list-decimal list-inside space-y-2 text-sm md:text-[15px] text-slate-700">
+                            <li>Anote basais (PAM, PIC, PPC).</li>
+                            <li><strong>Inicie vasopressor</strong> para subir a PAM em <strong>10 mmHg</strong> por 20 min.</li>
+                            <li><strong>Não mude mais nada</strong> (ex: sedação).</li>
+                            <li>Observe a PIC e registre o final.</li>
+                        </ol>
+                    </div>
+
+                    <div className="space-y-4 mb-6">
+                        <div className="bg-green-50 border border-green-200 rounded-xl p-4">
+                            <h4 className="font-bold text-green-800 mb-1">✅ Preservada</h4>
+                            <p className="text-sm text-slate-700 mb-2">A PIC cai ou estabiliza com o aumento da PAM.</p>
+                            <p className="text-xs bg-white p-2 rounded border border-green-100 font-semibold text-green-900">Conduta: Suba a PPC alvo com vasopressor para controlar a PIC.</p>
+                        </div>
+                        <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+                            <h4 className="font-bold text-red-800 mb-1">❌ Comprometida</h4>
+                            <p className="text-sm text-slate-700 mb-2">A PIC sobe de forma sustentada junto com a PAM.</p>
+                            <p className="text-xs bg-white p-2 rounded border border-red-100 font-semibold text-red-900">Conduta: Retorne a PAM basal imediatamente. Não force PPC.</p>
+                        </div>
+                    </div>
+
+                    <div className="bg-slate-800 text-slate-100 p-4 rounded-xl shadow-md">
+                        <div className="flex items-center mb-2">
+                            <BrainIcon />
+                            <h3 className="ml-2 font-bold text-sm text-blue-300 uppercase">Reflexão</h3>
+                        </div>
+                        <p className="text-[15px] text-slate-200">A curva de autorregulação é dinâmica. O cérebro que tolera pressão hoje pode não tolerar amanhã. O teste foi feito recentemente?</p>
+                    </div>
+                </div>
+            );
+
+            const renderPiora = () => (
+                <div className="p-4 md:p-6 bg-red-50 min-h-screen fade-in pb-24">
+                    <div className="flex items-center mb-6">
+                        <AlertIcon />
+                        <h2 className="text-xl md:text-2xl font-bold text-red-800 ml-2">Piora Crítica</h2>
+                    </div>
+                    
+                    <div className="bg-white rounded-xl p-4 border-l-4 border-red-600 mb-6 shadow-sm">
+                        <h3 className="font-bold text-slate-800 mb-3 text-sm uppercase">Sinais de Alerta (Qualquer um):</h3>
+                        <ul className="space-y-2 text-[15px] text-slate-700">
+                            <li className="flex"><span className="text-red-500 mr-2">•</span> Queda motora na GCS ≥ 1 ponto.</li>
+                            <li className="flex"><span className="text-red-500 mr-2">•</span> Nova alteração pupilar.</li>
+                            <li className="flex"><span className="text-red-500 mr-2">•</span> Novo déficit focal.</li>
+                            <li className="flex"><span className="text-red-500 mr-2">•</span> Tríade de Cushing ou herniação.</li>
+                        </ul>
+                    </div>
+
+                    <div className="bg-red-600 text-white rounded-xl p-4 shadow-md mb-6">
+                        <h4 className="font-bold mb-3 uppercase tracking-wide text-sm">Resposta Imediata</h4>
+                        <ul className="space-y-3 text-[15px] font-medium">
+                            <li className="flex items-start"><span className="mr-2">▶</span> Hiperventilação empírica imediata.</li>
+                            <li className="flex items-start"><span className="mr-2">▶</span> Bolus de salina hipertônica ou Manitol.</li>
+                            <li className="flex items-start"><span className="mr-2">▶</span> Escalonamento rápido da terapia.</li>
+                            <li className="flex items-start"><span className="mr-2">▶</span> TC de crânio de emergência.</li>
+                        </ul>
+                    </div>
+
+                    <div className="bg-red-950 text-red-50 p-4 rounded-xl shadow-md">
+                        <div className="flex items-center mb-2">
+                            <BrainIcon />
+                            <h3 className="ml-2 font-bold text-sm text-red-300 uppercase">Reflexão</h3>
+                        </div>
+                        <p className="text-[15px] text-red-100">A hiperventilação é uma ponte estreita e perigosa. Se a pupila não respondeu aos medicamentos iniciais, o centro cirúrgico já foi avisado?</p>
+                    </div>
+                </div>
+            );
+
+            const renderEvitar = () => (
+                <div className="p-4 md:p-6 fade-in pb-24">
+                    <h2 className="text-xl md:text-2xl font-bold text-slate-800 mb-6">Não Recomendado</h2>
+                    <ul className="space-y-3">
+                        {protocolo.nao_recomendado.map((item, idx) => (
+                            <li key={idx} className="flex items-center p-4 bg-white border border-slate-200 shadow-sm rounded-xl">
+                                <div className="bg-red-100 p-2 rounded-full mr-4 flex-shrink-0">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                </div>
+                                <span className="text-slate-700 text-[15px] font-medium">{item}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            );
+
+            return (
+                <div className="max-w-md mx-auto bg-slate-50 min-h-screen relative shadow-2xl overflow-hidden sm:max-w-xl md:max-w-2xl">
+                    <header className="bg-blue-900 text-white p-5 pt-8 md:pt-10 pb-6 rounded-b-3xl shadow-lg relative z-10">
+                        <div className="flex justify-between items-start">
+                            <div>
+                                <h1 className="text-3xl font-extrabold tracking-tight">SIBICC</h1>
+                                <div className="flex items-center mt-1 space-x-2 text-blue-200">
+                                    <span className="font-light text-lg">TCE Grave</span>
+                                    <span className="w-1.5 h-1.5 bg-blue-400 rounded-full"></span>
+                                    <span className="font-medium text-sm">SAMUTI</span>
+                                </div>
+                            </div>
+                            {deferredPrompt && (
+                                <button 
+                                    onClick={handleInstallClick}
+                                    className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-2 px-3 rounded-full flex items-center shadow-md active:scale-95 transition-transform touch-target"
+                                >
+                                    <InstallIcon /> Instalar
+                                </button>
+                            )}
+                        </div>
+                    </header>
+
+                    {renderNav()}
+                    
+                    <main className="bg-slate-50 min-h-[calc(100vh-180px)]">
+                        {activeTab === 'nivel0' && renderLevel(0)}
+                        {activeTab === 'nivel1' && renderLevel(1)}
+                        {activeTab === 'nivel2' && renderLevel(2)}
+                        {activeTab === 'nivel3' && renderLevel(3)}
+                        {activeTab === 'pam' && renderPAMTest()}
+                        {activeTab === 'piora' && renderPiora()}
+                        {activeTab === 'evitar' && renderEvitar()}
+                    </main>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+
+    <!-- INJEÇÃO DINÂMICA DO PWA (Manifest e Service Worker) -->
+    <script>
+        // 1. Criar ícone SVG base64 para o manifest
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#1e3a8a"/><path d="M256 128C185.3 128 128 185.3 128 256s57.3 128 128 128 128-57.3 128-128S326.7 128 256 128z" fill="#ffffff"/></svg>`;
+        const iconBase64 = 'data:image/svg+xml;base64,' + btoa(iconSvg);
+
+        // 2. Gerar Manifest dinâmico
+        const manifest = {
+            name: "Protocolo SIBICC TCE",
+            short_name: "SIBICC",
+            description: "Algoritmo de manejo guiado por PIC para TCE grave.",
+            start_url: ".",
+            display: "standalone",
+            background_color: "#1e3a8a",
+            theme_color: "#1e3a8a",
+            orientation: "portrait",
+            icons: [{ src: iconBase64, sizes: "512x512", type: "image/svg+xml" }]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const manifestUrl = URL.createObjectURL(manifestBlob);
+        document.getElementById('manifest-link').setAttribute('href', manifestUrl);
+
+        // 3. Gerar Service Worker para cache offline
+        const swCode = `
+            const CACHE_NAME = 'sibicc-cache-v1';
+            self.addEventListener('install', event => {
+                event.waitUntil(
+                    caches.open(CACHE_NAME).then(cache => {
+                        return cache.addAll([
+                            '/',
+                            'https://cdn.tailwindcss.com',
+                            'https://unpkg.com/react@18/umd/react.production.min.js',
+                            'https://unpkg.com/react-dom@18/umd/react-dom.production.min.js',
+                            'https://unpkg.com/@babel/standalone/babel.min.js'
+                        ]).catch(err => console.warn('Falha ao fazer cache dos recursos externos', err));
+                    })
+                );
+                self.skipWaiting();
+            });
+
+            self.addEventListener('fetch', event => {
+                event.respondWith(
+                    caches.match(event.request).then(response => {
+                        return response || fetch(event.request).catch(() => {
+                            return new Response('Offline Mode Ativo. Recarregue quando tiver conexão.', {
+                                headers: { 'Content-Type': 'text/plain' }
+                            });
+                        });
+                    })
+                );
+            });
+        `;
+        
+        const swBlob = new Blob([swCode], { type: 'application/javascript' });
+        const swUrl = URL.createObjectURL(swBlob);
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                // Tenta registrar o Blob URL do SW. Nota: alguns navegadores bloqueiam blob SW por segurança em iframes.
+                navigator.serviceWorker.register(swUrl).catch(err => {
+                    console.warn("Service Worker não registrado. Modo PWA restrito no ambiente atual.", err);
+                });
+            });
+        }
+    </script>
+</body>
+</html>

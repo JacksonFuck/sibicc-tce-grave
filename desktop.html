@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Algoritmo SIBICC - TCE Grave</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #f3f4f6; }
+        .tab-active { border-bottom: 2px solid #2563eb; color: #1d4ed8; font-weight: 600; }
+        .tab-inactive { color: #6b7280; }
+        .tab-inactive:hover { color: #374151; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- DADOS DO PROTOCOLO SIBICC ---
+        const protocolo = {
+            principios: [
+                "Use o tratamento de menor nível quando possível.",
+                "Não existe ordem específica de intervenções dentro de um mesmo nível.",
+                "Não é necessário usar todas as modalidades de um nível antes de progredir.",
+                "Se vantajoso, pule níveis com o avanço do tratamento."
+            ],
+            niveis: {
+                0: {
+                    title: "Nível 0: Cuidados Básicos",
+                    color: "bg-blue-100 border-blue-500",
+                    items: [
+                        "Internação na UTI.",
+                        "Intubação orotraqueal e ventilação mecânica.",
+                        "Avaliação seriada do status neurológico e reatividade pupilar.",
+                        "Elevação da cabeceira 30-45°.",
+                        "Analgesia (para dor, não focada na PIC).",
+                        "Sedação (evitar agitação/assincronia, não focada na PIC).",
+                        "Controle de temperatura central (tratar > 38°C).",
+                        "Drogas antiepilépticas por 1 semana (profilaxia).",
+                        "Manter PPC inicialmente ≥ 60 mmHg.",
+                        "Manter Hb > 7 g/dL.",
+                        "Evitar hiponatremia.",
+                        "Otimizar retorno venoso cefálico (cabeça centrada, colar solto).",
+                        "Acesso venoso e arterial contínuo.",
+                        "Manter SpO2 ≥ 94%.",
+                        "Monitoramento ETCO2 e acesso venoso central."
+                    ],
+                    critica: "Você assumiu que a leitura da PIC é correta. O transdutor está nivelado adequadamente? A curva de PIC está amortecida? Não trate números falsos."
+                },
+                1: {
+                    title: "Nível 1: Intervenções Iniciais",
+                    color: "bg-green-100 border-green-500",
+                    items: [
+                        "Manter PPC em 60-70 mmHg.",
+                        "Aumentar analgesia para reduzir a PIC.",
+                        "Aumentar sedação para reduzir a PIC.",
+                        "Manter PCO2 na faixa inferior da normalidade (35-38 mmHg).",
+                        "Manitol em bolus intermitente (0.25 - 1.0 g/kg).",
+                        "Soro fisiológico hipertônico em bolus intermitente.",
+                        "Drenagem de LCR (se DVE instalada).",
+                        "Considerar instalação de DVE se houver apenas cateter parenquimatoso.",
+                        "Considerar monitoramento com EEG.",
+                        "Considerar TC para reavaliar lesão intracraniana."
+                    ],
+                    critica: "Bolus de osmoterapia mascaram a progressão de lesões de massa. Antes de repetir o bolus, pergunte-se: o paciente precisa de nova tomografia urgente ou centro cirúrgico?"
+                },
+                2: {
+                    title: "Nível 2: Terapias Avançadas",
+                    color: "bg-yellow-100 border-yellow-500",
+                    items: [
+                        "Hipocapnia moderada (PCO2 32-35 mmHg).",
+                        "Paralisia neuromuscular (apenas se bem sedado e com dose teste eficaz).",
+                        "Avaliar autorregulação com 'Prova da PAM' para otimizar PPC individualmente.",
+                        "Se autorregulação preservada: aumentar PPC com fluidos/vasopressores para reduzir PIC.",
+                        "Considerar avaliação em centros de referência."
+                    ],
+                    critica: "Hipocapnia causa vasoconstrição cerebral e isquemia. Você está trocando pressão alta por tecido cerebral morto? Garanta que a oxigenação tecidual está adequada antes de reduzir o PCO2."
+                },
+                3: {
+                    title: "Nível 3: Terapias de Resgate",
+                    color: "bg-orange-100 border-orange-500",
+                    items: [
+                        "Coma barbitúrico (Pentobarbital/Tiopental) titulado para controle da PIC.",
+                        "Craniectomia descompressiva secundária.",
+                        "Hipotermia leve (35-36°C) com resfriamento ativo."
+                    ],
+                    critica: "Coma barbitúrico suprime o exame neurológico e causa hipotensão severa (que piora a isquemia). A hipotensão será gerenciada agressivamente antes do início da infusão?"
+                }
+            },
+            nao_recomendado: [
+                "Uso rotineiro de esteroides.",
+                "Uso rotineiro de hipotermia < 35°C.",
+                "Propofol em altas doses visando supressão tipo 'burst'.",
+                "Reduzir sistematicamente a PaCO2 para < 30 mmHg.",
+                "Aumentar sistematicamente a PPC para > 90 mmHg.",
+                "Infusão contínua de Manitol (fazer apenas em bolus)."
+            ]
+        };
+
+        // --- COMPONENTES UI ---
+
+        const CheckIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+        );
+
+        const AlertIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+        );
+
+        const BrainIcon = () => (
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+        );
+
+        // --- APLICAÇÃO PRINCIPAL ---
+
+        function App() {
+            const [activeTab, setActiveTab] = useState('nivel0');
+            const [checklist, setChecklist] = useState({});
+
+            const toggleCheck = (id) => {
+                setChecklist(prev => ({ ...prev, [id]: !prev[id] }));
+            };
+
+            const renderNav = () => (
+                <div className="flex flex-col sm:flex-row border-b border-gray-200 bg-white px-4 pt-2 shadow-sm rounded-t-lg overflow-x-auto">
+                    {[0, 1, 2, 3].map(nivel => (
+                        <button
+                            key={`nav-n${nivel}`}
+                            onClick={() => setActiveTab(`nivel${nivel}`)}
+                            className={`px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors ${activeTab === `nivel${nivel}` ? 'tab-active' : 'tab-inactive'}`}
+                        >
+                            Nível {nivel}
+                        </button>
+                    ))}
+                    <button
+                        onClick={() => setActiveTab('pam')}
+                        className={`px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors ${activeTab === 'pam' ? 'tab-active' : 'tab-inactive'}`}
+                    >
+                        Prova da PAM
+                    </button>
+                    <button
+                        onClick={() => setActiveTab('piora')}
+                        className={`px-4 py-3 text-sm font-bold whitespace-nowrap transition-colors text-red-600 border-b-2 ${activeTab === 'piora' ? 'border-red-600' : 'border-transparent'}`}
+                    >
+                        Piora Crítica
+                    </button>
+                    <button
+                        onClick={() => setActiveTab('evitar')}
+                        className={`px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors ${activeTab === 'evitar' ? 'tab-active' : 'tab-inactive'}`}
+                    >
+                        Não Recomendado
+                    </button>
+                </div>
+            );
+
+            const renderLevel = (nivelId) => {
+                const data = protocolo.niveis[nivelId];
+                return (
+                    <div className="p-6 bg-white rounded-b-lg shadow-sm animation-fade-in">
+                        <div className={`border-l-4 ${data.color} pl-4 mb-6`}>
+                            <h2 className="text-2xl font-bold text-gray-800">{data.title}</h2>
+                        </div>
+                        
+                        <div className="mb-8 space-y-2">
+                            {data.items.map((item, idx) => {
+                                const itemId = `n${nivelId}-${idx}`;
+                                const isChecked = checklist[itemId] || false;
+                                return (
+                                    <div 
+                                        key={itemId} 
+                                        onClick={() => toggleCheck(itemId)}
+                                        className={`flex items-start p-3 rounded-md cursor-pointer transition-colors ${isChecked ? 'bg-green-50' : 'hover:bg-gray-50'}`}
+                                    >
+                                        <div className="flex-shrink-0 mt-0.5">
+                                            {isChecked ? <CheckIcon /> : <div className="w-5 h-5 border-2 border-gray-300 rounded" />}
+                                        </div>
+                                        <span className={`ml-3 text-gray-700 ${isChecked ? 'line-through text-gray-400' : ''}`}>{item}</span>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <div className="bg-slate-800 text-slate-100 p-4 rounded-lg shadow-inner">
+                            <div className="flex items-center mb-2">
+                                <BrainIcon />
+                                <h3 className="ml-2 font-semibold">Reflexão Crítica</h3>
+                            </div>
+                            <p className="text-sm text-slate-300">{data.critica}</p>
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderPAMTest = () => {
+                return (
+                    <div className="p-6 bg-white rounded-b-lg shadow-sm">
+                        <h2 className="text-2xl font-bold text-gray-800 mb-2">Prova da PAM (Autorregulação)</h2>
+                        <p className="text-gray-600 mb-6">Avaliação de reatividade vascular para otimização individualizada da PPC.</p>
+                        
+                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-5 mb-6">
+                            <h3 className="font-bold text-blue-800 mb-4">Protocolo de Execução</h3>
+                            <ol className="list-decimal list-inside space-y-3 text-gray-700">
+                                <li>Registre parâmetros basais (PAM, PIC, PPC).</li>
+                                <li><strong>Ação:</strong> Inicie/titule vasopressor para aumentar a PAM em <strong>10 mmHg</strong> por até 20 minutos.</li>
+                                <li>Nenhum outro ajuste terapêutico (ex: sedação) deve ser feito durante o teste.</li>
+                                <li>Observe a interação contínua entre PAM, PIC e PPC.</li>
+                                <li>Registre os parâmetros ao final do teste.</li>
+                            </ol>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                            <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                                <h4 className="font-bold text-green-800 border-b border-green-200 pb-2 mb-2">Autorregulação Preservada</h4>
+                                <p className="text-sm text-gray-700">A PIC <strong>diminui ou permanece estável</strong> com o aumento da PAM.</p>
+                                <div className="mt-3 text-xs bg-white p-2 rounded border border-green-100">
+                                    <strong>Conduta:</strong> Seguro aumentar a PPC alvo com fluidos/vasopressores para controlar a PIC.
+                                </div>
+                            </div>
+                            <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+                                <h4 className="font-bold text-red-800 border-b border-red-200 pb-2 mb-2">Autorregulação Comprometida</h4>
+                                <p className="text-sm text-gray-700">Aumento <strong>sustentado da PIC</strong> à medida que a PAM sobe.</p>
+                                <div className="mt-3 text-xs bg-white p-2 rounded border border-red-100">
+                                    <strong>Conduta:</strong> Retornar a PAM ao basal imediatamente. Evitar aumentos forçados de PPC.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="bg-slate-800 text-slate-100 p-4 rounded-lg shadow-inner">
+                            <div className="flex items-center mb-2">
+                                <BrainIcon />
+                                <h3 className="ml-2 font-semibold">Reflexão Crítica</h3>
+                            </div>
+                            <p className="text-sm text-slate-300">A curva de autorregulação não é estática. Uma autorregulação intacta hoje pode falhar amanhã se o edema piorar. Você está reavaliando a autorregulação dinamicamente ou confiando em um teste de dias atrás?</p>
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderPiora = () => {
+                return (
+                    <div className="p-6 bg-red-50 border border-red-200 rounded-b-lg shadow-sm">
+                        <div className="flex items-center mb-4">
+                            <AlertIcon />
+                            <h2 className="text-2xl font-bold text-red-800 ml-2">Piora Neurológica Crítica</h2>
+                        </div>
+                        
+                        <div className="bg-white rounded p-4 border-l-4 border-red-600 mb-6 shadow-sm">
+                            <h3 className="font-bold text-gray-800 mb-2">Critérios (Qualquer um):</h3>
+                            <ul className="list-disc list-inside space-y-1 text-gray-700">
+                                <li>Queda espontânea motora na GCS ≥ 1 ponto.</li>
+                                <li>Nova alteração pupilar (assimetria ou midríase bilateral).</li>
+                                <li>Novo déficit motor focal.</li>
+                                <li>Síndrome de herniação ou Tríade de Cushing (Hipertensão, Bradicardia, Ritmo respiratório irregular).</li>
+                            </ul>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                            <div className="bg-white rounded p-4 shadow-sm border border-gray-200">
+                                <h4 className="font-bold text-red-700 mb-3">Resposta Imediata</h4>
+                                <ul className="space-y-2 text-sm text-gray-700">
+                                    <li className="flex items-start"><span className="text-red-500 mr-2">▶</span> Hiperventilação empírica imediata.</li>
+                                    <li className="flex items-start"><span className="text-red-500 mr-2">▶</span> Bolus de solução hipertônica ou Manitol.</li>
+                                    <li className="flex items-start"><span className="text-red-500 mr-2">▶</span> Escalonamento rápido do tratamento da PIC.</li>
+                                    <li className="flex items-start"><span className="text-red-500 mr-2">▶</span> Tomografia de crânio de emergência.</li>
+                                </ul>
+                            </div>
+                            <div className="bg-white rounded p-4 shadow-sm border border-gray-200">
+                                <h4 className="font-bold text-gray-800 mb-3">Diagnóstico Diferencial</h4>
+                                <ul className="text-sm text-gray-600 grid grid-cols-2 gap-2">
+                                    <li>• Expansão de lesão</li>
+                                    <li>• Convulsão/Estado de mal</li>
+                                    <li>• Edema cerebral novo</li>
+                                    <li>• Hipotensão sistêmica</li>
+                                    <li>• AVC isquêmico/hemorrágico</li>
+                                    <li>• Hipóxia / Hiponatremia</li>
+                                    <li>• Infecção / Sepse</li>
+                                    <li>• Efeito de sedativos</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <div className="bg-red-900 text-red-100 p-4 rounded-lg shadow-inner">
+                            <div className="flex items-center mb-2">
+                                <BrainIcon />
+                                <h3 className="ml-2 font-semibold">Reflexão Crítica</h3>
+                            </div>
+                            <p className="text-sm text-red-200">A hiperventilação empírica salva vidas em uma herniação iminente. No entanto, é uma ponte de curto prazo. Se você iniciou a hiperventilação e a pupila não respondeu ou a TC está demorando, qual é o seu plano B cirúrgico imediato?</p>
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderEvitar = () => {
+                return (
+                    <div className="p-6 bg-white rounded-b-lg shadow-sm">
+                        <h2 className="text-2xl font-bold text-gray-800 mb-6">Práticas Não Recomendadas</h2>
+                        <ul className="space-y-4">
+                            {protocolo.nao_recomendado.map((item, idx) => (
+                                <li key={idx} className="flex items-center p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                                    <div className="bg-red-100 p-2 rounded-full mr-4">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                    </div>
+                                    <span className="text-gray-700 font-medium">{item}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                );
+            };
+
+            return (
+                <div className="min-h-screen p-4 md:p-8 max-w-5xl mx-auto">
+                    <header className="mb-6">
+                        <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">
+                            SIBICC <span className="text-blue-600 font-light">TCE Grave</span> <span className="text-gray-500 font-medium ml-2">SAMUTI</span>
+                        </h1>
+                        <p className="text-gray-600 mt-1">Algoritmo de manejo guiado por pressão intracraniana (PIC).</p>
+                    </header>
+
+                    <div className="bg-white rounded-lg shadow mb-6 p-4 border-l-4 border-blue-500">
+                        <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wide mb-2">Princípios do Protocolo</h3>
+                        <div className="flex flex-wrap gap-2">
+                            {protocolo.principios.map((p, i) => (
+                                <span key={i} className="inline-block bg-gray-100 text-gray-700 text-xs px-2 py-1 rounded border border-gray-200">{p}</span>
+                            ))}
+                        </div>
+                    </div>
+
+                    <main className="shadow-lg rounded-lg">
+                        {renderNav()}
+                        <div className="bg-gray-50">
+                            {activeTab === 'nivel0' && renderLevel(0)}
+                            {activeTab === 'nivel1' && renderLevel(1)}
+                            {activeTab === 'nivel2' && renderLevel(2)}
+                            {activeTab === 'nivel3' && renderLevel(3)}
+                            {activeTab === 'pam' && renderPAMTest()}
+                            {activeTab === 'piora' && renderPiora()}
+                            {activeTab === 'evitar' && renderEvitar()}
+                        </div>
+                    </main>
+
+                    <footer className="mt-8 text-center text-xs text-gray-400">
+                        Nota: Esta ferramenta é um apoio computacional para o algoritmo SIBICC. 
+                        As informações não substituem o julgamento clínico individualizado.
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
